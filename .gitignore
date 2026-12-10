@@ -7,3 +7,4 @@ models/*.pkl
 models/*.joblib
 data/processed/
 .env
+data/raw/
