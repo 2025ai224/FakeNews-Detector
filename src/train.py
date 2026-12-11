@@ -1,15 +1,29 @@
 
 import joblib
 import pandas as pd
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
 import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix,
+    ConfusionMatrixDisplay
+)
+
+from sklearn.compose import ColumnTransformer
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LogisticRegression
+
+
 # Load dataset
 df = pd.read_csv("data/processed/news.csv")
 
 # Input features and target
 X = df[["title", "text"]]
 y = df["label"]
+
 
 # Split dataset
 X_train, X_test, y_train, y_test = train_test_split(
@@ -31,12 +45,6 @@ print("\nTesting class distribution:")
 print(y_test.value_counts(normalize=True).round(3))
 
 
-
-from sklearn.compose import ColumnTransformer
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.pipeline import Pipeline
-from sklearn.linear_model import LogisticRegression
-
 # Preprocessing
 preprocessor = ColumnTransformer(
     transformers=[
@@ -44,6 +52,7 @@ preprocessor = ColumnTransformer(
         ("text_tfidf", TfidfVectorizer(), "text")
     ]
 )
+
 
 # Complete machine learning pipeline
 model = Pipeline(
@@ -54,49 +63,71 @@ model = Pipeline(
 )
 
 
-# Train the model
-model.fit(X_train, y_train)
-
-print("\nModel training completed!")
-
-# Save trained pipeline
-joblib.dump(model, "models/fake_news_pipeline.joblib")
-
-print("Model saved successfully!")
+# Define hyperparameter search space
+param_grid = {
+    "classifier__C": [0.1, 1, 10]
+}
 
 
-# Make predictions on test data
-y_pred = model.predict(X_test)
-
-# Display first 10 predictions
-print("\nActual labels:")
-print(y_test.iloc[:10].values)
-
-print("\nPredicted labels:")
-print(y_pred[:10])
-
-
-
-from sklearn.metrics import accuracy_score
-
-# Calculate accuracy
-accuracy = accuracy_score(y_test, y_pred)
-
-print("\nModel Accuracy:", round(accuracy * 100, 2), "%")
+# Create GridSearchCV
+grid_search = GridSearchCV(
+    estimator=model,
+    param_grid=param_grid,
+    cv=5,
+    scoring="f1_macro",
+    n_jobs=1,
+    verbose=2
+)
 
 
-from sklearn.metrics import classification_report
-# Display precision, recall and F1-score
-print("\nClassification Report:")
-print(classification_report(y_test, y_pred, target_names=["Real", "Fake"]))
+# Perform hyperparameter tuning using training data only
+print("\nStarting GridSearchCV...")
+
+grid_search.fit(X_train, y_train)
+
+print("\nHyperparameter tuning completed!")
+
+# Display best results
+print("\nBest Parameters:")
+print(grid_search.best_params_)
+
+print("\nBest Cross-Validation F1-Macro Score:")
+print(round(grid_search.best_score_, 4))
 
 
+# Get the best trained pipeline
+best_model = grid_search.best_estimator_
 
-# Calculate confusion matrix
+
+# Save the best pipeline
+joblib.dump(best_model, "models/fake_news_pipeline.joblib")
+
+print("\nBest model saved successfully!")
+
+
+# Final evaluation on held-out test data
+y_pred = best_model.predict(X_test)
+
+print("\nFinal Test Accuracy:")
+print(round(accuracy_score(y_test, y_pred) * 100, 2), "%")
+
+
+print("\nFinal Classification Report:")
+print(
+    classification_report(
+        y_test,
+        y_pred,
+        target_names=["Real", "Fake"]
+    )
+)
+
+
+# Confusion matrix
 cm = confusion_matrix(y_test, y_pred)
 
-print("\nConfusion Matrix:")
+print("\nFinal Confusion Matrix:")
 print(cm)
+
 
 # Display confusion matrix
 display = ConfusionMatrixDisplay(
@@ -105,5 +136,5 @@ display = ConfusionMatrixDisplay(
 )
 
 display.plot()
-plt.title("Fake News Detection - Confusion Matrix")
+plt.title("Fake News Detection - Tuned Model Confusion Matrix")
 plt.show()
