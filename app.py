@@ -226,7 +226,8 @@ def detection_page():
             st.info("The model cannot decide. Check this news with a trusted source.")
         elif confidence < 0.80:
             st.info("Low confidence. Treat this result with caution.")
-
+        if css_class == "real":
+            st.info("REAL means the writing style matches real news. The facts are not verified.")
         st.caption("This is a model estimate based on the ISOT dataset, not factual verification.")
 
 
