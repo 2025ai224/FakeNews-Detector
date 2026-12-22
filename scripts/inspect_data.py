@@ -26,4 +26,10 @@ print("\nTotal records:", len(fake) + len(real))
 # Class distribution
 print("\nClass Distribution:")
 print("Fake:", len(fake))
-print("Real:", len(real))
+print("Real:", len(real))           
+
+
+                                      
+
+
+                                            
