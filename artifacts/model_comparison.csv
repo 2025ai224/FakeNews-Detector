@@ -1,0 +1,5 @@
+Model,CV F1
+Baseline,0.3544899404456633
+Random Forest,0.9662552416406452
+Untuned Logistic Regression,0.9857880693887354
+Tuned Logistic Regression,0.9903776350575246

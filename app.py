@@ -1,8 +1,11 @@
-import joblib
+import json
+import random
+
 import pandas as pd
 import streamlit as st
 
-from src.text_cleaning import clean_text
+from src.predict import explain_prediction, load_model, predict_news
+from src.viva_page import show_viva_page
 
 st.set_page_config(
     page_title="ByteBuddies | Fake News Detector",
@@ -19,7 +22,7 @@ MEMBERS = [
     ("Muhammed Hamza", "2025-AI-231"),
     ("Talha Irshad", "2025-AI-229"),
 ]
-PAGES = ["Home", "News Detection", "Model Performance", "About"]
+PAGES = ["Home", "News Detection", "Model Performance", "Viva", "About"]
 
 # Limits for showing a result (adjust after testing)
 MIN_WORDS = 50
@@ -46,11 +49,28 @@ load_css()
 
 # Load the saved pipeline once (cached so it is not reloaded on every click)
 @st.cache_resource
-def load_model():
-    return joblib.load("models/fake_news_pipeline_clean.joblib")
+def get_model():
+    return load_model()
 
 
-model = load_model()
+model = get_model()
+
+
+# Read the results saved by train.py and evaluate.py
+def read_json(file_name):
+    with open(f"artifacts/{file_name}", "r") as file:
+        return json.load(file)
+
+
+best_params = read_json("best_params.json")
+test_results = read_json("test_results.json")
+search_results = pd.read_csv("artifacts/search_results.csv")
+comparison = pd.read_csv("artifacts/model_comparison.csv")
+
+test_records = sum(sum(row) for row in test_results["confusion_matrix"])
+total_records = best_params["training_records"] + test_records
+folds = best_params["folds"]
+best_c = best_params["best_params"]["model__C"]
 
 
 # ---------- Welcome (splash) screen ----------
@@ -155,9 +175,9 @@ def home_page():
         as REAL or FAKE from its title and text.</p>
         </div>
         <div class="card-row">
-        <div class="card"><div class="step">DATASET</div><div class="big">43,974</div><p>ISOT articles after cleaning</p></div>
-        <div class="card"><div class="step">TEST ACCURACY</div><div class="big">99.30%</div><p>On unseen test articles</p></div>
-        <div class="card"><div class="step">VALIDATION</div><div class="big">5-fold</div><p>Cross-validated tuning</p></div>
+        <div class="card"><div class="step">DATASET</div><div class="big">{total_records:,}</div><p>ISOT articles after cleaning</p></div>
+        <div class="card"><div class="step">TEST ACCURACY</div><div class="big">{test_results["accuracy"] * 100:.2f}%</div><p>On unseen test articles</p></div>
+        <div class="card"><div class="step">VALIDATION</div><div class="big">{folds}-fold</div><p>Cross-validated tuning</p></div>
         <div class="card"><div class="step">MODEL</div><div class="big">TF-IDF</div><p>+ Logistic Regression</p></div>
         </div>
         """,
@@ -178,8 +198,61 @@ def home_page():
 
 
 # ---------- Page 2: News Detection and Prediction Results ----------
-def detection_page():
-    st.title("News Detection")
+def show_result(title, text):
+    # Clean the input and predict with the saved pipeline
+    p_real, p_fake = predict_news(model, title, text)
+    css_class, label = get_verdict(p_real, p_fake)
+    confidence = max(p_real, p_fake)
+
+    st.markdown(
+        f"""
+        <div class="result {css_class}">
+        <div class="label">{label}</div>
+        <div class="sub">Model confidence: {confidence * 100:.2f}%</div>
+        <div class="meter"><div class="meter-fill" style="width:{confidence * 100:.1f}%"></div></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Show both probabilities
+    col1, col2 = st.columns(2)
+    col1.metric("Probability REAL", f"{p_real * 100:.2f}%")
+    col2.metric("Probability FAKE", f"{p_fake * 100:.2f}%")
+
+    if css_class == "unsure":
+        st.info("The model cannot decide. Check this news with a trusted source.")
+    elif confidence < 0.80:
+        st.info("Low confidence. Treat this result with caution.")
+    if css_class == "real":
+        st.info("REAL means the writing style matches real news. The facts are not verified.")
+
+    # The words that pushed the answer to each side
+    effects = explain_prediction(model, title, text).rename("Effect")
+
+    with st.expander("Why this answer?"):
+        st.write("Effect of a word = its TF-IDF number x its weight in the model.")
+        left, right = st.columns(2)
+
+        with left:
+            st.write("Toward REAL")
+            st.table(effects[effects < 0].head(6).to_frame().style.format("{:.2f}"))
+
+        with right:
+            st.write("Toward FAKE")
+            st.table(effects[effects > 0].tail(6)[::-1].to_frame().style.format("{:.2f}"))
+
+        start = model.named_steps["model"].intercept_[0]
+        total = effects.sum() + start
+        st.write(
+            f"All effects together: {effects.sum():.2f}. With the start value {start:.2f} "
+            f"the score is {total:.2f}. Below 0 means REAL, above 0 means FAKE."
+        )
+
+    st.caption("This is a model estimate based on the ISOT dataset, not factual verification.")
+
+
+def check_news_tab():
     st.write("Paste a news title and the full article text, then click Predict.")
 
     title = st.text_input("News title")
@@ -194,79 +267,112 @@ def detection_page():
             st.warning(f"Please paste the full article (at least {MIN_WORDS} words).")
             return
 
-        # Clean the input the same way as the training data
-        new_news = pd.DataFrame([{
-            "title": clean_text(title),
-            "text": clean_text(text),
-        }])
-
-        # Class 0 = REAL, class 1 = FAKE
-        p_real, p_fake = model.predict_proba(new_news)[0]
-        css_class, label = get_verdict(p_real, p_fake)
-        confidence = max(p_real, p_fake)
-
         st.subheader("Prediction Result")
-        st.markdown(
-            f"""
-            <div class="result {css_class}">
-            <div class="label">{label}</div>
-            <div class="sub">Model confidence: {confidence * 100:.2f}%</div>
-            <div class="meter"><div class="meter-fill" style="width:{confidence * 100:.1f}%"></div></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        show_result(title, text)
 
-        # Show both probabilities
-        col1, col2 = st.columns(2)
-        col1.metric("Probability REAL", f"{p_real * 100:.2f}%")
-        col2.metric("Probability FAKE", f"{p_fake * 100:.2f}%")
 
-        if css_class == "unsure":
-            st.info("The model cannot decide. Check this news with a trusted source.")
-        elif confidence < 0.80:
-            st.info("Low confidence. Treat this result with caution.")
-        if css_class == "real":
-            st.info("REAL means the writing style matches real news. The facts are not verified.")
-        st.caption("This is a model estimate based on the ISOT dataset, not factual verification.")
+def game_tab():
+    # Real test articles saved by evaluate.py. The model never trained on them
+    samples_df = pd.read_csv("artifacts/test_samples.csv", keep_default_na=False)
+
+    # Streamlit runs the file again after every click,
+    # so the question and the score are kept in session_state
+    state = st.session_state
+
+    if "record" not in state:
+        state.record = random.randrange(len(samples_df))
+        state.guess = None
+        state.you = 0
+        state.model = 0
+        state.played = 0
+
+    row = samples_df.iloc[state.record]
+    names = {0: "REAL", 1: "FAKE"}
+
+    st.write("This article is from the test data, so the model did not see it in training. Real or fake?")
+
+    with st.container(border=True):
+        st.markdown("**Title**")
+        st.text(row["title"])
+        st.markdown("**Text**")
+        st.text(row["text"])
+
+    if state.guess is None:
+        left, right = st.columns(2)
+        real_clicked = left.button("It is REAL", use_container_width=True)
+        fake_clicked = right.button("It is FAKE", use_container_width=True)
+
+        if real_clicked or fake_clicked:
+            p_real, p_fake = predict_news(model, row["title"], row["text"])
+
+            state.guess = 0 if real_clicked else 1
+            state.played += 1
+            state.you += int(state.guess == row["label"])
+            state.model += int((p_fake > p_real) == row["label"])
+            st.rerun()
+
+    else:
+        if state.guess == row["label"]:
+            st.success(f"You are right. The label is {names[row['label']]}.")
+        else:
+            st.error(f"Not this time. The label is {names[row['label']]}.")
+
+        st.subheader("Answer of the model")
+        show_result(row["title"], row["text"])
+
+        if st.button("Next article"):
+            state.record = random.randrange(len(samples_df))
+            state.guess = None
+            st.rerun()
+
+    st.write(f"Score: you {state.you}, model {state.model}, played {state.played}")
+
+
+def detection_page():
+    st.title("News Detection")
+
+    check_tab, test_tab = st.tabs(["Check a news article", "Test on unseen articles"])
+
+    with check_tab:
+        check_news_tab()
+
+    with test_tab:
+        game_tab()
 
 
 # ---------- Page 3: Model Performance ----------
 def performance_page():
     st.title("Model Performance")
-    st.write("Results on the held-out test set (8,795 articles), used once after tuning.")
+    st.write(f"Results on the held-out test set ({test_records:,} articles), used after tuning.")
 
-    # Confusion matrix from the train.py test run
-    # rows = true class, columns = predicted class
-    real_as_real, real_as_fake = 4207, 35
-    fake_as_real, fake_as_fake = 27, 4526
-
-    total = real_as_real + real_as_fake + fake_as_real + fake_as_fake
-    accuracy = (real_as_real + fake_as_fake) / total
-
-    # Metrics for the FAKE class (treated as the positive class)
-    precision = fake_as_fake / (fake_as_fake + real_as_fake)
-    recall = fake_as_fake / (fake_as_fake + fake_as_real)
-    f1 = 2 * precision * recall / (precision + recall)
-
+    # All numbers come from artifacts/test_results.json
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Accuracy", f"{accuracy * 100:.2f}%")
-    col2.metric("Precision", f"{precision * 100:.2f}%")
-    col3.metric("Recall", f"{recall * 100:.2f}%")
-    col4.metric("F1-score", f"{f1 * 100:.2f}%")
-    st.caption("Precision, recall and F1 are for the FAKE class.")
+    col1.metric("Accuracy", f"{test_results['accuracy'] * 100:.2f}%")
+    col2.metric("Precision", f"{test_results['precision'] * 100:.2f}%")
+    col3.metric("Recall", f"{test_results['recall'] * 100:.2f}%")
+    col4.metric("F1-macro", f"{test_results['f1_macro'] * 100:.2f}%")
+    st.caption("Precision and recall are for the FAKE class. F1-macro is the average of both classes.")
 
     st.subheader("Confusion Matrix")
     cm = pd.DataFrame(
-        [[real_as_real, real_as_fake], [fake_as_real, fake_as_fake]],
+        test_results["confusion_matrix"],
         index=["Actual REAL", "Actual FAKE"],
         columns=["Predicted REAL", "Predicted FAKE"],
     )
     st.table(cm)
 
     st.subheader("Tuning")
-    st.write("GridSearchCV, classifier__C in [0.1, 1, 10], 5-fold CV, scoring f1_macro.")
-    st.write("Best parameter: C = 10. Best CV F1-macro: 99.05%.")
+    total_fits = len(search_results) * folds
+    st.write(
+        f"GridSearchCV tried {len(search_results)} values of C with {folds} folds: "
+        f"{total_fits} fits. Best C = {best_c}, "
+        f"best CV F1-macro = {best_params['best_score'] * 100:.2f}%."
+    )
+    st.table(search_results.style.format({"C": "{:g}", "CV F1": "{:.4f}"}))
+
+    st.subheader("Model Comparison")
+    st.write("Every model was checked with the same folds, on training data only.")
+    st.table(comparison.style.format({"CV F1": "{:.4f}"}))
 
 
 # ---------- Page 4: About ----------
@@ -287,17 +393,20 @@ def about_page():
     st.markdown(f'<div class="member-row">{member_cards}</div>', unsafe_allow_html=True)
 
     st.subheader("Dataset")
-    st.write("ISOT Fake and Real News Dataset: 43,974 articles after cleaning.")
+    st.write(f"ISOT Fake and Real News Dataset: {total_records:,} articles after cleaning.")
     st.subheader("Method")
     st.write("TF-IDF on title and text, ColumnTransformer, Pipeline, Logistic Regression, GridSearchCV.")
     st.subheader("Data leakage fixed")
     st.write(
         "The first model relied on source tags such as 'Reuters' and 'Featured image'. "
-        "These were removed and the model was retrained."
+        "These were removed. Repeated articles were also removed, so the same article "
+        "cannot be in both the training and the test data. Then the model was retrained."
     )
     st.subheader("Limitations")
     st.write("The model still learns some writing style from ISOT, so it is not a fact-checker.")
-    st.write("Short inputs give low-confidence predictions.")
+    st.write("A false story in a formal style can be called REAL.")
+    st.write("The articles are in English and mostly about US politics up to 2017, so other news is less reliable.")
+    st.write("Short inputs are less reliable, so the app asks for at least 50 words.")
     st.subheader("Tools")
     st.write("Python, pandas, scikit-learn, joblib, Streamlit.")
 
@@ -315,6 +424,8 @@ elif page == "News Detection":
     detection_page()
 elif page == "Model Performance":
     performance_page()
+elif page == "Viva":
+    show_viva_page()
 else:
     about_page()
 

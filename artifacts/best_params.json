@@ -1,0 +1,9 @@
+{
+    "best_params": {
+        "model__C": 100
+    },
+    "best_score": 0.9903776350575246,
+    "folds": 5,
+    "scoring": "f1_macro",
+    "training_records": 30867
+}
