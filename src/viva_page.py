@@ -10,6 +10,7 @@ import streamlit as st
 from src.predict import load_model, predict_news
 from src.transform import clean_text
 from src.viva_choices import show_choices
+from src.viva_class import show_class_questions
 
 
 PROJECT_FOLDER = Path(__file__).resolve().parent.parent
@@ -454,11 +455,11 @@ def show_viva_page():
 
     tabs = st.tabs([
         "1. Problem and split", "2. Pipeline", "3. Search",
-        "4. Test", "5. Saved model", "What, why, why not", "Questions"
+        "4. Test", "5. Saved model", "Class questions", "What, why, why not", "Questions"
     ])
     pages = [
         show_split_tab, show_pipeline_tab, show_search_tab,
-        show_test_tab, show_saved_tab, show_choices, show_questions
+        show_test_tab, show_saved_tab, show_class_questions, show_choices, show_questions
     ]
 
     for tab, page in zip(tabs, pages):
