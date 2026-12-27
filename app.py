@@ -1,3 +1,4 @@
+import base64
 import json
 import random
 
@@ -38,10 +39,16 @@ def get_verdict(p_real, p_fake):
     return "fake", "FAKE"
 
 
-# Load the custom CSS file
+# Load the custom CSS file and put the two fonts inside it
 def load_css():
     with open("assets/style.css", encoding="utf-8") as f:
-        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+        css = f.read()
+
+    for font in ["headline", "typewriter"]:
+        with open(f"assets/fonts/{font}.woff2", "rb") as f:
+            css = css.replace(f"__{font.upper()}__", base64.b64encode(f.read()).decode())
+
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 
 load_css()
@@ -84,25 +91,15 @@ def splash_page():
 
     chips = "".join(f'<span class="chip">{name}</span>' for name, _ in MEMBERS)
 
-    # Small glowing dots that float upwards (position, size, speed, delay)
-    dots = ""
-    for x, size, speed, delay in [
-        (6, 6, 9, 0), (14, 4, 12, 2), (23, 8, 10, 5), (31, 5, 13, 1),
-        (42, 7, 11, 3), (52, 4, 9, 6), (61, 6, 14, 2), (70, 8, 10, 4),
-        (79, 5, 12, 0), (88, 7, 9, 3), (95, 4, 13, 5), (48, 5, 15, 7),
-    ]:
-        dots += f'<i style="--x:{x}%;--s:{size}px;--d:{speed}s;--dl:{delay}s"></i>'
-
     st.markdown(
         f"""
         <div class="splash">
-        <div class="particles">{dots}</div>
-        <div class="emblem"><div class="ring r1"></div><div class="ring r2"></div><div class="core">BB</div></div>
         <div class="kicker">Machine Learning Project</div>
+        <div class="lens"><p><span>FA</span><span>E?</span></p><div class="handle"></div><div class="glass">K</div></div>
         <p class="welcome">Welcome to</p>
         <div class="team">{letters}</div>
         <div class="project">{PROJECT_NAME}</div>
-        <div class="typing-wrap"><span class="typing">&gt; initialising detection engine...</span></div>
+        <div class="typing-wrap"><span class="typing">Checking every word of the story...</span></div>
         <div class="chips">{chips}</div>
         </div>
         """,
@@ -120,8 +117,9 @@ def splash_page():
             placeholder="Choose your name",
         )
         if st.button(
-            "Enter Dashboard  →",
+            "Enter Dashboard",
             key="enter",
+            type="primary",
             use_container_width=True,
             disabled=choice is None,
         ):
@@ -136,7 +134,7 @@ def top_bar():
     with brand_col:
         st.markdown(
             f'<div class="brand"><span class="dot"></span>{TEAM_NAME}'
-            '<span class="sub">· Fake News Detector</span></div>',
+            '<span class="sub">Fake News Detector</span></div>',
             unsafe_allow_html=True,
         )
     with menu_col:
@@ -150,7 +148,7 @@ def top_bar():
     with badge_col:
         st.markdown(
             f'<div class="viva-badge"><span class="live"></span>'
-            f'<span class="tag">VIVA IN PROGRESS</span>'
+            f'<span class="tag">Viva in progress</span>'
             f'<b>{student_name}</b><span class="roll">{student_roll}</span></div>',
             unsafe_allow_html=True,
         )
@@ -169,16 +167,20 @@ def home_page():
     st.markdown(
         f"""
         <div class="hero">
-        <div class="badge">by {TEAM_NAME}</div>
+        <div class="badge"><span>by {TEAM_NAME}</span><span>Machine Learning Project</span></div>
         <h1>Fake News Detector</h1>
+        <div class="front">
+        <div><h2>Every story gets a stamp</h2>
         <p>A machine learning project that classifies a news article
-        as REAL or FAKE from its title and text.</p>
+        as REAL or FAKE from its title and text.</p></div>
+        <div class="stamps"><span class="stamp real">REAL</span><span class="stamp fake">FAKE</span></div>
+        </div>
         </div>
         <div class="card-row">
-        <div class="card"><div class="step">DATASET</div><div class="big">{total_records:,}</div><p>ISOT articles after cleaning</p></div>
-        <div class="card"><div class="step">TEST ACCURACY</div><div class="big">{test_results["accuracy"] * 100:.2f}%</div><p>On unseen test articles</p></div>
-        <div class="card"><div class="step">VALIDATION</div><div class="big">{folds}-fold</div><p>Cross-validated tuning</p></div>
-        <div class="card"><div class="step">MODEL</div><div class="big">TF-IDF</div><p>+ Logistic Regression</p></div>
+        <div class="card"><div class="step">Dataset</div><div class="big">{total_records:,}</div><p>ISOT articles after cleaning</p></div>
+        <div class="card"><div class="step">Test accuracy</div><div class="big">{test_results["accuracy"] * 100:.2f}%</div><p>On unseen test articles</p></div>
+        <div class="card"><div class="step">Validation</div><div class="big">{folds}-fold</div><p>Cross-validated tuning</p></div>
+        <div class="card"><div class="step">Model</div><div class="big">TF-IDF</div><p>+ Logistic Regression</p></div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -187,10 +189,10 @@ def home_page():
     st.subheader("How it works")
     st.markdown(
         """
-        <div class="card-row">
-        <div class="card"><div class="step">STEP 1</div><h4>Enter the news</h4><p>Paste a news title and the article text.</p></div>
-        <div class="card"><div class="step">STEP 2</div><h4>Clean and convert</h4><p>Source tags are removed and the text becomes numbers with TF-IDF.</p></div>
-        <div class="card"><div class="step">STEP 3</div><h4>Predict</h4><p>Logistic Regression returns a probability for REAL and FAKE.</p></div>
+        <div class="card-row notes">
+        <div class="card"><div class="step">Step 1</div><h4>Enter the news</h4><p>Paste a news title and the article text.</p></div>
+        <div class="card"><div class="step">Step 2</div><h4>Clean and convert</h4><p>Source tags are removed and the text becomes numbers with TF-IDF.</p></div>
+        <div class="card"><div class="step">Step 3</div><h4>Predict</h4><p>Logistic Regression returns a probability for REAL and FAKE.</p></div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -204,12 +206,16 @@ def show_result(title, text):
     css_class, label = get_verdict(p_real, p_fake)
     confidence = max(p_real, p_fake)
 
+    # The needle goes from -80 degrees (surely REAL) to 80 degrees (surely FAKE)
+    angle = -80 + p_fake * 160
+
     st.markdown(
         f"""
-        <div class="result {css_class}">
-        <div class="label">{label}</div>
-        <div class="sub">Model confidence: {confidence * 100:.2f}%</div>
-        <div class="meter"><div class="meter-fill" style="width:{confidence * 100:.1f}%"></div></div>
+        <div class="result">
+        <div><div class="label"><span class="stamp {css_class}">{label}</span></div>
+        <div class="sub">Model confidence: {confidence * 100:.2f}%</div></div>
+        <div class="gauge"><div class="face"><div class="arc"></div><div class="needle" style="--angle:{angle:.0f}deg"></div></div>
+        <div class="hub"></div><b class="r">REAL</b><b class="f">FAKE</b></div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -258,7 +264,7 @@ def check_news_tab():
     title = st.text_input("News title")
     text = st.text_area("News article text", height=200)
 
-    if st.button("Predict"):
+    if st.button("Predict", type="primary"):
         if title.strip() == "" or text.strip() == "":
             st.warning("Please enter both a title and the article text.")
             return
@@ -291,7 +297,7 @@ def game_tab():
 
     st.write("This article is from the test data, so the model did not see it in training. Real or fake?")
 
-    with st.container(border=True):
+    with st.container(border=True, key="article"):
         st.markdown("**Title**")
         st.text(row["title"])
         st.markdown("**Text**")
@@ -385,7 +391,7 @@ def about_page():
     for name, roll in MEMBERS:
         initials = "".join(part[0] for part in name.split()[:2])
         active = " active" if name == current_student else ""
-        tag = '<div class="viva-tag">GIVING VIVA</div>' if name == current_student else ""
+        tag = '<div class="viva-tag">Giving viva</div>' if name == current_student else ""
         member_cards += (
             f'<div class="member{active}"><div class="avatar">{initials}</div>'
             f'<div class="name">{name}</div><div class="roll">{roll}</div>{tag}</div>'
