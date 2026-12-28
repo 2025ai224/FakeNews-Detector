@@ -24,3 +24,5 @@ def connect_mlflow():
 
     print("Connected to Databricks MLflow!")
     print(f"Experiment: {EXPERIMENT_NAME}")
+
+
