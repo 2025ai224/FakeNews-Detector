@@ -54,6 +54,15 @@ Held-out test set of 7,717 articles:
 
 Tuned with GridSearchCV: 4 values of C x 5 folds = 20 fits. Best C = 100, CV F1-macro = 99.04%. The baseline (always answer the bigger class) has a CV F1-macro of 35.45%.
 
+Model comparison on the training data (5 folds):
+
+| Model | CV F1-macro |
+|---|---|
+| Baseline | 35.45% |
+| Random Forest | 96.63% |
+| Untuned Logistic Regression | 98.58% |
+| Tuned Logistic Regression | 99.04% |
+
 ## Experiment tracking
 Every experiment is saved in Databricks MLflow, in `FakeNews-Detector-Experiments`:
 - `final-model`: best C, CV score, test scores, confusion matrix and the trained pipeline
